@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: loadgen-flask-1
+  namespace: default
+spec:
+  restartPolicy: Never
+  containers:
+  - name: loadgen-1
+    image: alpine:latest
+    command: ["/bin/sh"]
+    args:
+      - -c
+      - |
+        apk add --no-cache curl
+        TARGET="http://cpu-stress-service.default.svc.cluster.local"
+        echo "Starting load test against $TARGET"
+
+        # Helper: send RPS for DURATION seconds
+        send_load() {
+          RPS=$1
+          DURATION=$2
+          NAME=$3
+          echo "🔥 $NAME: $RPS req/sec for ${DURATION}s"
+          END=$(($(date +%s) + DURATION))
+          while [ $(date +%s) -lt $END ]; do
+            for i in $(seq 1 $RPS); do
+              curl -s -o /dev/null $TARGET &
+            done
+            sleep 1
+          done
+          wait
+        }
+
+        send_load 10  30  "Warm-up"
+        send_load 50  120 "Ramp to 50 (2 min)"
+        send_load 100 180 "High 100"
+        send_load 200 120 "Extreme 200"
+        send_load 5   30  "Cool down"
+
+        echo "Load test completed"

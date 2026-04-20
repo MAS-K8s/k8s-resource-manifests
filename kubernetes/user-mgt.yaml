@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-mgt
+  namespace: rl-autoscaler
+  labels:
+    app: user-mgt
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: user-mgt
+  template:
+    metadata:
+      labels:
+        app: user-mgt
+    spec:
+      containers:
+        - name: user-mgt
+          image: sachinayeshmantha/user-mgt:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8886
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8886
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8886
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-mgt-svc
+  namespace: rl-autoscaler
+  labels:
+    app: user-mgt
+spec:
+  selector:
+    app: user-mgt
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8886
+  type: ClusterIP
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: user-mgt-ingress
+  namespace: rl-autoscaler
+  annotations:
+    # For NGINX ingress controller:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - user-mgt-service.dev-sachin.co.uk
+    secretName: microservices-tls   
+  rules:
+    - host: user-mgt-service.dev-sachin.co.uk
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: user-mgt-svc
+                port:
+                  number: 80
+               

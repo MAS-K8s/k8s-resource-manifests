@@ -1,0 +1,247 @@
+# ==================== Redis Deployment ====================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: rl-autoscaler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "200m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-service
+  namespace: rl-autoscaler
+spec:
+  selector:
+    app: redis
+  ports:
+  - port: 6379
+    targetPort: 6379
+  type: ClusterIP
+
+# ---
+# # ==================== RL Agent Deployment ====================
+# apiVersion: apps/v1
+# kind: Deployment
+# metadata:
+#   name: rl-agent
+#   namespace: rl-autoscaler
+# spec:
+#   replicas: 2  # Run 2 replicas for HA
+#   selector:
+#     matchLabels:
+#       app: rl-agent
+#   template:
+#     metadata:
+#       labels:
+#         app: rl-agent
+#     spec:
+#       containers:
+#       - name: rl-agent
+#         image: your-registry/rl-agent:latest
+#         ports:
+#         - containerPort: 5000
+#         env:
+#         - name: REDIS_HOST
+#           value: "redis-service"
+#         - name: REDIS_PORT
+#           value: "6379"
+#         volumeMounts:
+#         - name: model-storage
+#           mountPath: /app/models
+#         resources:
+#           requests:
+#             memory: "1Gi"
+#             cpu: "500m"
+#           limits:
+#             memory: "2Gi"
+#             cpu: "1000m"
+#         livenessProbe:
+#           httpGet:
+#             path: /health
+#             port: 5000
+#           initialDelaySeconds: 30
+#           periodSeconds: 10
+#         readinessProbe:
+#           httpGet:
+#             path: /health
+#             port: 5000
+#           initialDelaySeconds: 10
+#           periodSeconds: 5
+#       volumes:
+#       - name: model-storage
+#         persistentVolumeClaim:
+#           claimName: rl-models-pvc
+# ---
+# apiVersion: v1
+# kind: Service
+# metadata:
+#   name: rl-agent-service
+#   namespace: rl-autoscaler
+# spec:
+#   selector:
+#     app: rl-agent
+#   ports:
+#   - port: 5000
+#     targetPort: 5000
+#   type: ClusterIP
+
+# ---
+# # ==================== PVC for Model Storage ====================
+# apiVersion: v1
+# kind: PersistentVolumeClaim
+# metadata:
+#   name: rl-models-pvc
+#   namespace: rl-autoscaler
+# spec:
+#   accessModes:
+#   - ReadWriteMany
+#   resources:
+#     requests:
+#       storage: 10Gi
+#   storageClassName: standard
+
+# ---
+# # ==================== Go Controller Deployment ====================
+# apiVersion: apps/v1
+# kind: Deployment
+# metadata:
+#   name: rl-controller
+#   namespace: rl-autoscaler
+# spec:
+#   replicas: 1
+#   selector:
+#     matchLabels:
+#       app: rl-controller
+#   template:
+#     metadata:
+#       labels:
+#         app: rl-controller
+#     spec:
+#       serviceAccountName: rl-controller-sa
+#       containers:
+#       - name: controller
+#         image: your-registry/rl-controller:latest
+#         args:
+#         - "--namespace=default"
+#         - "--deployment=myapp"
+#         - "--prometheus=http://prometheus-service:9090"
+#         - "--rl-agent=http://rl-agent-service:5000"
+#         - "--interval=30s"
+#         - "--min-replicas=1"
+#         - "--max-replicas=10"
+#         - "--training=true"
+#         - "--safety=true"
+#         resources:
+#           requests:
+#             memory: "128Mi"
+#             cpu: "100m"
+#           limits:
+#             memory: "256Mi"
+#             cpu: "200m"
+# ---
+# # ==================== RBAC Configuration ====================
+# apiVersion: v1
+# kind: ServiceAccount
+# metadata:
+#   name: rl-controller-sa
+#   namespace: rl-autoscaler
+# ---
+# apiVersion: rbac.authorization.k8s.io/v1
+# kind: ClusterRole
+# metadata:
+#   name: rl-controller-role
+# rules:
+# - apiGroups: ["apps"]
+#   resources: ["deployments"]
+#   verbs: ["get", "list", "watch", "update", "patch"]
+# - apiGroups: [""]
+#   resources: ["pods"]
+#   verbs: ["get", "list", "watch"]
+# - apiGroups: [""]
+#   resources: ["events"]
+#   verbs: ["create", "patch"]
+# ---
+# apiVersion: rbac.authorization.k8s.io/v1
+# kind: ClusterRoleBinding
+# metadata:
+#   name: rl-controller-binding
+# roleRef:
+#   apiGroup: rbac.authorization.k8s.io
+#   kind: ClusterRole
+#   name: rl-controller-role
+# subjects:
+# - kind: ServiceAccount
+#   name: rl-controller-sa
+#   namespace: rl-autoscaler
+
+# ---
+# # ==================== Namespace ====================
+# apiVersion: v1
+# kind: Namespace
+# metadata:
+#   name: rl-autoscaler
+
+# ---
+# # ==================== Sample Application to Autoscale ====================
+# apiVersion: apps/v1
+# kind: Deployment
+# metadata:
+#   name: myapp
+#   namespace: default
+# spec:
+#   replicas: 3
+#   selector:
+#     matchLabels:
+#       app: myapp
+#   template:
+#     metadata:
+#       labels:
+#         app: myapp
+#     spec:
+#       containers:
+#       - name: app
+#         image: nginx:alpine
+#         ports:
+#         - containerPort: 80
+#         resources:
+#           requests:
+#             memory: "128Mi"
+#             cpu: "100m"
+#           limits:
+#             memory: "256Mi"
+#             cpu: "500m"
+# ---
+# apiVersion: v1
+# kind: Service
+# metadata:
+#   name: myapp-service
+#   namespace: default
+# spec:
+#   selector:
+#     app: myapp
+#   ports:
+#   - port: 80
+#     targetPort: 80
+#   type: LoadBalancer 

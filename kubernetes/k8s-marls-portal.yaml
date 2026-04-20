@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-marls-portal
+  namespace: rl-autoscaler
+  labels:
+    app: k8s-marls-portal
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: k8s-marls-portal
+  template:
+    metadata:
+      labels:
+        app: k8s-marls-portal
+    spec:
+      containers:
+        - name: k8s-marls-portal
+          image: sachinayeshmantha/k8s-marls-portal:1.0.4
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-marls-portal-svc
+  namespace: rl-autoscaler
+  labels:
+    app: k8s-marls-portal
+spec:
+  type: ClusterIP
+  selector:
+    app: k8s-marls-portal
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: k8s-marls-portal-ingress
+  namespace: rl-autoscaler
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - k8s-marls-portal.dev-sachin.co.uk
+      secretName: k8s-marls-portal-tls
+  rules:
+    - host: k8s-marls-portal.dev-sachin.co.uk
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: k8s-marls-portal-svc
+                port:
+                  number: 80

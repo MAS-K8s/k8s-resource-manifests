@@ -1,0 +1,130 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rl-controller-env
+  namespace: rl-autoscaler
+data:
+  # Use correct in-cluster service names for your setup
+  PROMETHEUS_URL: "http://prometheus-server.default.svc.cluster.local:80"
+  RL_AGENT_URL: "http://rl-agent-service.rl-autoscaler.svc.cluster.local:80"
+
+  # Watch ALL namespaces (requires ClusterRole + Binding below)
+  NAMESPACE: ""
+  LABEL_SELECTOR: "rl-autoscale=true"
+
+  # Loop / scaling policy
+  INTERVAL: "30s"
+  MIN_REPLICAS: "1"
+  MAX_REPLICAS: "10"
+  MAX_SCALE_STEP: "1"
+  COOLDOWN: "60s"
+  CONFIDENCE_MIN: "0.4"
+
+  # Modes
+  TRAINING_MODE: "true"
+  MOCK_MODE: "false"
+
+  # Timeouts
+  K8S_TIMEOUT: "15s"
+  RL_TIMEOUT: "3s"
+  PROM_TIMEOUT: "5s"
+
+  # Retry / backoff
+  RETRY_MAX_ATTEMPTS: "3"
+  RETRY_BASE_DELAY: "250ms"
+  RETRY_MAX_DELAY: "3s"
+
+  # Circuit breaker
+  CB_FAILURE_THRESHOLD: "5"
+  CB_OPEN_DURATION: "30s"
+
+  # Concurrency
+  MAX_CONCURRENT: "4"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rl-controller
+  namespace: rl-autoscaler
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: rl-controller-role
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: rl-controller-binding
+subjects:
+  - kind: ServiceAccount
+    name: rl-controller
+    namespace: rl-autoscaler
+roleRef:
+  kind: ClusterRole
+  name: rl-controller-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rl-controller
+  namespace: rl-autoscaler
+  labels:
+    app: rl-controller
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: rl-controller
+  template:
+    metadata:
+      labels:
+        app: rl-controller
+    spec:
+      serviceAccountName: rl-controller
+      terminationGracePeriodSeconds: 30
+
+      containers:
+        - name: rl-controller
+          image: sachinayeshmantha/k8s-rl-controller:1.0.3
+          imagePullPolicy: IfNotPresent
+
+          envFrom:
+            - configMapRef:
+                name: rl-controller-env
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+
+      # Optional: set this if your cluster enforces stricter defaults
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault

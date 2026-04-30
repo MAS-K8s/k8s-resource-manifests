@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: cpu-stress-app-1
-  namespace: default
+  namespace: marls-test
   labels:
     app: cpu-stress-app-1
     rl-autoscale: "true"
@@ -49,11 +49,11 @@ apiVersion: v1
 kind: Service
 metadata:
   name: cpu-stress-service
-  namespace: default
+  namespace: marls-test
 spec:
   selector:
     app: cpu-stress-app-1
   ports:
     - port: 80
-      targetPort: 5001   
+      targetPort: 5001
   type: ClusterIP

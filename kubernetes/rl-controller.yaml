@@ -4,42 +4,49 @@ metadata:
   name: rl-controller-env
   namespace: rl-autoscaler
 data:
-  # Use correct in-cluster service names for your setup
+  # Internal cluster DNS (no external URLs)
   PROMETHEUS_URL: "http://prometheus-server.default.svc.cluster.local:80"
   RL_AGENT_URL: "http://rl-agent-service.rl-autoscaler.svc.cluster.local:80"
 
-  # Watch ALL namespaces (requires ClusterRole + Binding below)
   NAMESPACE: ""
   LABEL_SELECTOR: "rl-autoscale=true"
 
-  # Loop / scaling policy
-  INTERVAL: "30s"
+  INTERVAL: "15s"
   MIN_REPLICAS: "1"
   MAX_REPLICAS: "10"
   MAX_SCALE_STEP: "1"
-  COOLDOWN: "60s"
-  CONFIDENCE_MIN: "0.4"
+  COOLDOWN: "30s"
+  CONFIDENCE_MIN: "0.30"          
 
-  # Modes
-  TRAINING_MODE: "true"
+  TRAINING_MODE: "true"           
   MOCK_MODE: "false"
 
-  # Timeouts
-  K8S_TIMEOUT: "15s"
-  RL_TIMEOUT: "3s"
-  PROM_TIMEOUT: "5s"
+  PROM_TIMEOUT: "10s"
+  RL_TIMEOUT: "5s"
+  K8S_TIMEOUT: "10s"
 
-  # Retry / backoff
   RETRY_MAX_ATTEMPTS: "3"
   RETRY_BASE_DELAY: "250ms"
   RETRY_MAX_DELAY: "3s"
 
-  # Circuit breaker
   CB_FAILURE_THRESHOLD: "5"
   CB_OPEN_DURATION: "30s"
 
-  # Concurrency
   MAX_CONCURRENT: "4"
+
+  # ---------- Fallback rule‑based scaler ----------
+  FALLBACK_ENABLED: "true"
+
+  # Scale‑up thresholds (any one triggers scale_up)
+  FALLBACK_SCALEUP_CPU: "0.75"
+  FALLBACK_SCALEUP_LATENCY: "0.50"
+  FALLBACK_SCALEUP_ERROR: "0.05"
+  FALLBACK_SCALEUP_REQRATE: "100.0"
+
+  # Scale‑down thresholds (all three must be below to scale_down)
+  FALLBACK_SCALEDOWN_CPU: "0.20"
+  FALLBACK_SCALEDOWN_LATENCY: "0.10"
+  FALLBACK_SCALEDOWN_ERROR: "0.01"
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -103,7 +110,7 @@ spec:
 
       containers:
         - name: rl-controller
-          image: sachinayeshmantha/k8s-rl-controller:1.0.3
+          image: sachinayeshmantha/k8s-rl-controller:1.0.6
           imagePullPolicy: IfNotPresent
 
           envFrom:

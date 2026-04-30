@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: k8s-marls-portal
-          image: sachinayeshmantha/k8s-marls-portal:1.0.4
+          image: sachinayeshmantha/k8s-marls-portal:1.0.7
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
